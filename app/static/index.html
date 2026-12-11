@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory Manager — AutoReviewer &amp; CI Copilot</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+            <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+            <line x1="12" y1="22.08" x2="12" y2="12"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Inventory Manager</h1>
+          <p class="subtitle">AutoReviewer &amp; CI Copilot &middot; FastAPI + SQLite</p>
+        </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Application utilities">
+        <span id="health-badge" class="status-pill status-checking">
+          <span class="dot"></span>
+          <span id="health-text">Checking API...</span>
+        </span>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-outline">Swagger Docs</a>
+        <a href="/redoc" target="_blank" rel="noopener" class="btn btn-outline">ReDoc</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Summary Row -->
+    <section class="kpi-grid" aria-label="Inventory summary metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Total SKUs</span>
+        <strong id="kpi-skus" class="kpi-value">0</strong>
+        <span class="kpi-meta">Distinct catalog items</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Units in Stock</span>
+        <strong id="kpi-units" class="kpi-value">0</strong>
+        <span class="kpi-meta">Combined item quantity</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total Inventory Value</span>
+        <strong id="kpi-value" class="kpi-value">$0.00</strong>
+        <span class="kpi-meta">Quantity &times; unit price</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Low / Out of Stock</span>
+        <strong id="kpi-low" class="kpi-value kpi-alert">0</strong>
+        <span class="kpi-meta">Items with &le; 5 units</span>
+      </article>
+    </section>
+
+    <!-- Main Content Grid -->
+    <div class="workspace-grid">
+      <!-- Form Card -->
+      <section class="card form-card" aria-labelledby="form-heading">
+        <div class="card-header">
+          <h2 id="form-heading">Add New Item</h2>
+          <span id="form-mode-tag" class="mode-tag">CREATE</span>
+        </div>
+
+        <form id="item-form" novalidate>
+          <input type="hidden" id="item-id" />
+
+          <div class="field">
+            <label for="item-name">Item Name</label>
+            <input
+              id="item-name"
+              name="name"
+              type="text"
+              placeholder="e.g., Wireless Barcode Scanner"
+              maxlength="100"
+              required
+            />
+            <span class="hint">Required, 1–100 characters (trimmed automatically)</span>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="item-quantity">Quantity</label>
+              <input
+                id="item-quantity"
+                name="quantity"
+                type="number"
+                min="0"
+                step="1"
+                value="10"
+                required
+              />
+              <span class="hint">Integer &ge; 0</span>
+            </div>
+
+            <div class="field">
+              <label for="item-price">Unit Price ($)</label>
+              <input
+                id="item-price"
+                name="price"
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="19.99"
+                required
+              />
+              <span class="hint">Must be &gt; 0</span>
+            </div>
+          </div>
+
+          <div id="form-error" class="form-error" role="alert" hidden></div>
+
+          <div class="form-actions">
+            <button type="submit" id="submit-btn" class="btn btn-primary">Add Item</button>
+            <button type="button" id="cancel-edit-btn" class="btn btn-secondary" hidden>Cancel Edit</button>
+          </div>
+        </form>
+
+        <div class="divider"></div>
+
+        <div class="quick-demo">
+          <h3>Quick Demo Controls</h3>
+          <p>Populate realistic inventory records for testing or demonstration.</p>
+          <div class="demo-buttons">
+            <button type="button" id="seed-btn" class="btn btn-subtle">Load Sample Items</button>
+            <button type="button" id="refresh-btn" class="btn btn-subtle">Refresh List</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Inventory Table Card -->
+      <section class="card table-card" aria-labelledby="table-heading">
+        <div class="card-header table-header">
+          <div>
+            <h2 id="table-heading">Inventory Catalog</h2>
+            <p id="item-count-caption" class="caption">Loading items...</p>
+          </div>
+
+          <div class="table-controls">
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Search by name or ID..."
+              aria-label="Search inventory items"
+            />
+            <select id="sort-select" aria-label="Sort inventory items">
+              <option value="id-asc">Sort: ID (Asc)</option>
+              <option value="name-asc">Sort: Name (A–Z)</option>
+              <option value="qty-asc">Sort: Stock (Low → High)</option>
+              <option value="price-desc">Sort: Price (High → Low)</option>
+              <option value="value-desc">Sort: Line Value (High → Low)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Item Name</th>
+                <th>Status</th>
+                <th class="num">Quantity</th>
+                <th class="num">Unit Price</th>
+                <th class="num">Line Value</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="items-tbody">
+              <tr>
+                <td colspan="7" class="empty-cell">Loading inventory...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <p>
+      <strong>AutoReviewer &amp; CI Copilot</strong> &middot; Software Design I Course Project &middot;
+      Protected by Pre-Commit Secret Scanning, Ruff Linting, Pytest (80% Coverage Gate), AI PR Reviewer, and Build Doctor.
+    </p>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

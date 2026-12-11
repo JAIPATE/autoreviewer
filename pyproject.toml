@@ -1,0 +1,13 @@
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=app --cov=scripts --cov-branch --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+omit = ["scripts/ai_review.py", "scripts/build_doctor.py", "scripts/llm.py"]
